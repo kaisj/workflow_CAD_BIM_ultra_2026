@@ -9,12 +9,17 @@ from flask import Flask, jsonify
 from app.core.config import Settings
 from app.core.errors import AppError
 from app.core.logging import configure_logging, new_request_id
+from app.infrastructure.connectors.autocad.connector import AutoCADConnector
 from app.infrastructure.persistence.workflow_repository import (
     SQLiteWorkflowRepository,
 )
 from app.infrastructure.serialization.json_serializer import JsonWorkflowSerializer
+from app.nodes import build_registry
+from app.routes.catalog import catalog_bp
+from app.routes.executions import executions_bp
 from app.routes.health import health_bp
 from app.routes.workflows import workflows_bp
+from app.services.execution_service import ExecutionManager
 
 log = logging.getLogger("app")
 
@@ -28,6 +33,14 @@ def create_app(settings: Settings | None = None) -> Flask:
     app.extensions["workflow_serializer"] = JsonWorkflowSerializer()
     app.extensions["workflow_repository"] = SQLiteWorkflowRepository(
         _sqlite_path(settings.database_url)
+    )
+
+    # Workflow engine + connectors (composition root)
+    connectors = {"autocad": AutoCADConnector()}
+    app.extensions["connectors"] = connectors
+    app.extensions["node_registry"] = build_registry()
+    app.extensions["execution_manager"] = ExecutionManager(
+        app.extensions["node_registry"], connectors
     )
 
     @app.before_request
@@ -44,6 +57,8 @@ def create_app(settings: Settings | None = None) -> Flask:
 
     app.register_blueprint(health_bp)
     app.register_blueprint(workflows_bp)
+    app.register_blueprint(catalog_bp)
+    app.register_blueprint(executions_bp)
     log.info("app_created", extra={"route": "startup"})
     return app
 

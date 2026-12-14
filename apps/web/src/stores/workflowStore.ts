@@ -9,7 +9,7 @@ import {
   type Node,
   type NodeChange,
 } from "@xyflow/react";
-import { NODE_CATALOG_BY_TYPE } from "../lib/nodeCatalog";
+import { useCatalogStore } from "./catalogStore";
 import type { ExecutionState } from "../lib/types";
 
 export interface KjlNodeData extends Record<string, unknown> {
@@ -86,7 +86,7 @@ export const useWorkflowStore = create<WorkflowState>((set, get) => {
     },
 
     addNode: (nodeType, position) => {
-      const desc = NODE_CATALOG_BY_TYPE.get(nodeType);
+      const desc = useCatalogStore.getState().byType.get(nodeType);
       if (!desc) return;
       pushHistory();
       const id = `${nodeType.replace(/[^a-z0-9]+/gi, "_")}_${Date.now().toString(36)}`;
@@ -184,7 +184,7 @@ export const useWorkflowStore = create<WorkflowState>((set, get) => {
         workflowName: (wf.name as string) ?? "Untitled workflow",
         nodes: rawNodes.map((n) => {
           const nodeType = (n.type as string) ?? "unknown";
-          const desc = NODE_CATALOG_BY_TYPE.get(nodeType);
+          const desc = useCatalogStore.getState().byType.get(nodeType);
           const pos = (n.position as { x: number; y: number }) ?? { x: 0, y: 0 };
           return {
             id: n.node_id as string,

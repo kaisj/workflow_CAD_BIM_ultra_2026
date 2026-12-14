@@ -1,6 +1,8 @@
 import { create } from "zustand";
-import { useWorkflowStore } from "./workflowStore";
+import { api } from "../lib/api";
 import { NODE_CATALOG_BY_TYPE } from "../lib/nodeCatalog";
+import { useCatalogStore } from "./catalogStore";
+import { useWorkflowStore } from "./workflowStore";
 import type { ExecutionMode, ExecutionState } from "../lib/types";
 
 export interface LogEntry {
@@ -13,24 +15,26 @@ export interface LogEntry {
 
 interface ExecutionState_ {
   running: boolean;
+  jobId: string | null;
   mode: ExecutionMode;
   logs: LogEntry[];
   run: (mode?: ExecutionMode) => Promise<void>;
-  stop: () => void;
+  stop: () => Promise<void>;
   clearLogs: () => void;
   push: (level: LogEntry["level"], message: string, nodeId?: string) => void;
 }
 
-let cancelRequested = false;
+const TERMINAL = new Set(["success", "error", "cancelled"]);
+let pollTimer: ReturnType<typeof setInterval> | null = null;
 
 /**
- * Phase 1 execution: topological-order simulation.
- * All nodes in the seed catalog are `mocked` — results are labelled
- * simulation and nothing touches AutoCAD. The real engine arrives in
- * Phase 2 (Python) behind the same store contract.
+ * Real execution: submits the workflow to the Python engine
+ * (POST /v1/executions) and polls job status. Node states and outputs
+ * are authoritative from the backend — nothing is simulated client-side.
  */
 export const useExecutionStore = create<ExecutionState_>((set, get) => ({
   running: false,
+  jobId: null,
   mode: "simulation",
   logs: [],
 
@@ -41,66 +45,32 @@ export const useExecutionStore = create<ExecutionState_>((set, get) => ({
       return;
     }
     const execMode: ExecutionMode = mode ?? get().mode;
-    cancelRequested = false;
-    set({ running: true, mode: execMode });
-    get().push("info", `Execution started (${execMode})`);
+    set({ running: true });
+    get().push("info", `Submitting execution to engine (${execMode})…`);
 
-    // Kahn's algorithm over the DAG
-    const indegree = new Map<string, number>();
-    const adj = new Map<string, string[]>();
-    for (const n of wf.nodes) {
-      indegree.set(n.id, 0);
-      adj.set(n.id, []);
-    }
-    for (const e of wf.edges) {
-      adj.get(e.source)?.push(e.target);
-      indegree.set(e.target, (indegree.get(e.target) ?? 0) + 1);
-    }
-    const queue = wf.nodes.filter((n) => indegree.get(n.id) === 0).map((n) => n.id);
-    const order: string[] = [];
-    while (queue.length) {
-      const id = queue.shift()!;
-      order.push(id);
-      for (const t of adj.get(id) ?? []) {
-        indegree.set(t, indegree.get(t)! - 1);
-        if (indegree.get(t) === 0) queue.push(t);
-      }
-    }
-    if (order.length !== wf.nodes.length) {
-      get().push("error", "Workflow graph contains a cycle — execution aborted.");
+    try {
+      const { job_id } = await api.submitExecution(wf.toWorkflowJson(), execMode);
+      set({ jobId: job_id });
+      get().push("info", `Job ${job_id} started`);
+      startPolling(job_id, get, set);
+    } catch (err) {
       set({ running: false });
-      return;
+      get().push("error", `Backend unreachable: ${(err as Error).message}`);
     }
-
-    const nodeById = new Map(wf.nodes.map((n) => [n.id, n]));
-    for (const id of order) {
-      if (cancelRequested) break;
-      const node = nodeById.get(id)!;
-      const desc = NODE_CATALOG_BY_TYPE.get(node.data.nodeType);
-      wf.setNodeState(id, "running");
-      await new Promise((r) => setTimeout(r, 120)); // simulated latency
-      if (cancelRequested) {
-        wf.setNodeState(id, "cancelled");
-        break;
-      }
-      const state: ExecutionState = desc?.mocked ? "warning" : "success";
-      wf.setNodeState(
-        id,
-        state,
-        desc?.mocked ? "simulation" : "ok"
-      );
-      get().push(
-        desc?.mocked ? "warning" : "success",
-        `${desc?.name ?? node.data.nodeType}: ${desc?.mocked ? "simulated (no backend)" : "done"}`,
-        id
-      );
-    }
-    get().push("info", cancelRequested ? "Execution cancelled." : "Execution finished.");
-    set({ running: false });
   },
 
-  stop: () => {
-    cancelRequested = true;
+  stop: async () => {
+    const jobId = get().jobId;
+    if (jobId) {
+      try {
+        await api.cancelExecution(jobId);
+        get().push("warning", `Cancellation requested for job ${jobId}`);
+      } catch {
+        /* job may already be finished */
+      }
+    }
+    if (pollTimer) clearInterval(pollTimer);
+    set({ running: false });
   },
 
   clearLogs: () => set({ logs: [] }),
@@ -108,11 +78,85 @@ export const useExecutionStore = create<ExecutionState_>((set, get) => ({
   push: (level, message, nodeId) => {
     const entry: LogEntry = {
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-      level,
-      message,
-      nodeId,
-      ts: Date.now(),
+      level, message, nodeId, ts: Date.now(),
     };
     set({ logs: [...get().logs.slice(-499), entry] });
   },
 }));
+
+function startPolling(
+  jobId: string,
+  get: () => ExecutionState_,
+  set: (p: Partial<ExecutionState_>) => void
+) {
+  if (pollTimer) clearInterval(pollTimer);
+  const seenStates = new Map<string, string>();
+  const seenLogs = new Set<string>();
+
+  pollTimer = setInterval(async () => {
+    try {
+      const job = await api.getExecution(jobId);
+
+      // node states → workflow store
+      for (const [nodeId, ns] of Object.entries(job.node_states ?? {})) {
+        if (seenStates.get(nodeId) !== ns.state) {
+          seenStates.set(nodeId, ns.state);
+          useWorkflowStore.getState().setNodeState(
+            nodeId,
+            ns.state as ExecutionState,
+            ns.preview ?? undefined
+          );
+          const desc =
+            useCatalogStore.getState().byType.get(
+              useWorkflowStore.getState().nodes.find((n) => n.id === nodeId)?.data.nodeType ?? ""
+            ) ?? NODE_CATALOG_BY_TYPE.get(
+              useWorkflowStore.getState().nodes.find((n) => n.id === nodeId)?.data.nodeType ?? ""
+            );
+          if (ns.state === "error") {
+            get().push("error", `${desc?.name ?? nodeId}: failed`, nodeId);
+          } else if (ns.state === "success") {
+            get().push("success", `${desc?.name ?? nodeId}: done`, nodeId);
+          }
+        }
+      }
+
+      // backend logs not already mirrored via node_state
+      for (const l of job.logs ?? []) {
+        const key = `${l.node_id ?? ""}|${l.message}|${l.level}`;
+        if (!seenLogs.has(key)) {
+          seenLogs.add(key);
+          get().push(
+            (l.level as LogEntry["level"]) ?? "info",
+            l.message,
+            l.node_id ?? undefined
+          );
+        }
+      }
+
+      // final results → previews
+      for (const r of job.results ?? []) {
+        if (r.preview && TERMINAL.has(r.state)) {
+          useWorkflowStore.getState().setNodeState(r.node_id, r.state as ExecutionState, r.preview);
+        }
+      }
+
+      if (TERMINAL.has(job.status)) {
+        if (pollTimer) clearInterval(pollTimer);
+        pollTimer = null;
+        set({ running: false, jobId: job.status === "success" ? jobId : get().jobId });
+        if (job.status === "success") {
+          get().push("success", `Execution ${jobId} finished`);
+        } else if (job.status === "cancelled") {
+          get().push("warning", `Execution ${jobId} cancelled`);
+        } else {
+          get().push("error", `Execution ${jobId} failed: ${job.error ?? "unknown error"}`);
+        }
+      }
+    } catch {
+      if (pollTimer) clearInterval(pollTimer);
+      pollTimer = null;
+      set({ running: false });
+      get().push("error", "Lost contact with backend while polling job");
+    }
+  }, 500);
+}

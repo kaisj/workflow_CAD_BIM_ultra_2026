@@ -9,7 +9,7 @@ import {
   Sun,
   Undo2,
 } from "lucide-react";
-import { api, type HealthStatus } from "../../lib/api";
+import { api, type CadStatus, type HealthStatus } from "../../lib/api";
 import { useExecutionStore } from "../../stores/executionStore";
 import { useUiStore, type ThemeName } from "../../stores/uiStore";
 import { useWorkflowStore } from "../../stores/workflowStore";
@@ -24,6 +24,7 @@ const THEMES: { id: ThemeName; label: string; icon: React.ReactNode }[] = [
 export default function TopBar() {
   const [health, setHealth] = useState<HealthStatus | null>(null);
   const [backendDown, setBackendDown] = useState(false);
+  const [cad, setCad] = useState<CadStatus | null>(null);
   const theme = useUiStore((s) => s.theme);
   const setTheme = useUiStore((s) => s.setTheme);
   const executionMode = useUiStore((s) => s.executionMode);
@@ -49,6 +50,12 @@ export default function TopBar() {
         }
       } catch {
         if (alive) setBackendDown(true);
+      }
+      try {
+        const s = await api.autocadStatus();
+        if (alive) setCad(s);
+      } catch {
+        if (alive) setCad(null);
       }
     };
     poll();
@@ -153,10 +160,25 @@ export default function TopBar() {
         {backendDown ? "Backend offline" : "Backend online"}
       </div>
       <div
-        className="flex items-center gap-1.5 rounded-full bg-panel-alt px-2.5 py-1 text-[11px] text-text-secondary"
-        title="AutoCAD bridge (Phase 3)"
+        className={cn(
+          "flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px]",
+          cad?.connected ? "bg-success/15 text-success" : "bg-panel-alt text-text-secondary"
+        )}
+        title={
+          cad?.connected
+            ? `${cad.label ?? "AutoCAD"} ${cad.autocad_version} · ${cad.active_document || "no document"}`
+            : cad?.error || "AutoCAD bridge not connected"
+        }
       >
-        <CircleDot size={11} /> AutoCAD: not connected
+        <CircleDot
+          size={11}
+          className={cad?.connected ? "text-success" : "text-text-secondary"}
+        />
+        {cad?.connected
+          ? `${cad.label ?? "AutoCAD"}${cad.active_document ? ` · ${cad.active_document}` : ""}`
+          : cad?.autocad_running
+            ? "AutoCAD: bridge offline"
+            : "AutoCAD: not detected"}
       </div>
 
       <div className="mx-1 h-5 w-px bg-border-subtle" />

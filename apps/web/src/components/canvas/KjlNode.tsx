@@ -10,7 +10,7 @@ import {
   OctagonX,
   ShieldAlert,
 } from "lucide-react";
-import { NODE_CATALOG_BY_TYPE } from "../../lib/nodeCatalog";
+import { useCatalogStore } from "../../stores/catalogStore";
 import {
   EXECUTION_STATE_LABELS,
   SECURITY_LABELS,
@@ -42,7 +42,7 @@ const SECURITY_ICON: Record<SecurityClass, React.ReactNode> = {
 };
 
 function KjlNodeView({ data, selected }: NodeProps<KjlNode>) {
-  const desc = NODE_CATALOG_BY_TYPE.get(data.nodeType);
+  const desc = useCatalogStore((s) => s.byType.get(data.nodeType));
   const state = (data.state as ExecutionState) ?? "idle";
   const style = STATE_STYLE[state];
   const sec = desc?.security_class ?? "read_only";

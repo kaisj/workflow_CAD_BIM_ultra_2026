@@ -1,6 +1,6 @@
 # Architecture — KJL AutoCAD Automation Studio
 
-Statut : Phase 1 (fondation). Voir `PHASE0_AUDIT.md` pour l'audit des sources.
+Statut : Phase 2 (moteur de workflow + nœuds réels). Voir `PHASE0_AUDIT.md` pour l'audit des sources.
 
 ## Vue d'ensemble
 
@@ -19,10 +19,22 @@ plugins/autocad (C# .NET — Phase 3)
 - `core/` — config, logging JSON structuré (`request_id`), types d'erreur explicites.
 - `domain/ports.py` — interfaces stables : `IConnector`, `IWorkflowRepository`,
   `IDataSerializer`, `IEventPublisher`, `IExecutionLogger`.
+- `domain/workflow/` — moteur : `graph.py` (DAG, Kahn, validation),
+  `registry.py` (NodeRegistry + ExecutionContext), `engine.py`
+  (exécution async, états, timeout par nœud, annulation, mode simulation),
+  `types.py` (états, classes de sécurité).
 - `domain/generated/` — modèles Pydantic **générés** depuis `packages/shared/schemas`.
   Ne jamais éditer à la main.
-- `infrastructure/` — implémentations : repository SQLite, sérialiseur JSON.
-- `routes/` — blueprints versionnés `/v1/...`.
+- `infrastructure/` — repository SQLite, sérialiseur JSON, connecteur AutoCAD
+  (`connectors/autocad/` : `transport.py` client HTTP token + découverte
+  multi-instances, `connector.py` implémentation `IConnector` + statut).
+- `nodes/` — exécuteurs : `builtin.py` (valeur, maths, texte, JSON, listes,
+  export CSV, rapport) et `cad_nodes.py` (document, calques, blocs,
+  sélection, entités — appels réels au bridge plugin).
+- `services/execution_service.py` — jobs d'exécution asynchrones
+  (thread + asyncio par job, polling, annulation, rétention 50 jobs).
+- `routes/` — blueprints versionnés `/v1/...` (`health`, `workflows`,
+  `catalog` = nœuds + connecteurs, `executions` = jobs).
 - `main.py` — composition root (`create_app`).
 
 ## Contrats partagés (`packages/shared`)
@@ -34,7 +46,9 @@ Toute évolution de contrat = modifier le schéma + régénérer + migration doc
 
 ## Règles structurantes
 
-1. Le moteur d'exécution vivra côté Python (Phase 2), jamais dans le navigateur.
+1. Le moteur d'exécution vit côté Python (`domain/workflow/engine.py`),
+   exposé par jobs `POST /v1/executions` — jamais dans le navigateur.
+   Le frontend se contente de soumettre le workflow et de poller les états.
 2. Une opération AutoCAD = un handler `ICadCommandHandler` côté plugin C#
    (registre, pas de switch) — voir `CHARTER_AMENDMENTS.md` amendement 2.
 3. Frontend : aucune logique métier dans les composants ; tout passe par les

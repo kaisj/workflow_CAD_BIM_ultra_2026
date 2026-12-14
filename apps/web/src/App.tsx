@@ -4,6 +4,7 @@ import BottomPanel from "./components/layout/BottomPanel";
 import LeftSidebar from "./components/layout/LeftSidebar";
 import RightInspector from "./components/layout/RightInspector";
 import TopBar from "./components/layout/TopBar";
+import { useCatalogStore } from "./stores/catalogStore";
 import { useUiStore } from "./stores/uiStore";
 import { useWorkflowStore } from "./stores/workflowStore";
 
@@ -16,6 +17,12 @@ export default function App() {
   const redo = useWorkflowStore((s) => s.redo);
   const removeNode = useWorkflowStore((s) => s.removeNode);
   const selectedNodeId = useWorkflowStore((s) => s.selectedNodeId);
+
+  const loadCatalog = useCatalogStore((s) => s.load);
+
+  useEffect(() => {
+    loadCatalog();
+  }, [loadCatalog]);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;

@@ -27,15 +27,15 @@ apps/backend/.venv/Scripts/pip install -e "apps/backend[dev]"   # Windows
 | Tests backend | `cd apps/backend && .venv/Scripts/python -m pytest` |
 | Typecheck | `npm run typecheck` |
 
-## Ajouter un nœud (côté frontend, avant le moteur Python)
+## Ajouter un nœud
 
-1. Décrire le nœud dans `apps/web/src/lib/nodeCatalog.ts`
-   (`NodeDescriptor` : type, catégorie, ports typés, `security_class`,
-   `mocked: true` tant que le backend n'existe pas).
-2. Le nœud apparaît dans la bibliothèque, se dépose sur le canevas,
-   s'inspecte dans le panneau de droite.
-3. L'exécution réelle viendra du moteur Python (Phase 2) — ne pas simuler
-   dans le navigateur au-delà du stub actuel.
+1. Créer un `NodeExecutor` dans `apps/backend/app/nodes/` (builtin ou cad_nodes)
+   : `type`, `category`, `security_class`, `handler(ctx, params, inputs)`,
+   ports E/S, paramètres. Handler async ; pour le bridge AutoCAD utiliser
+   `ctx.connector("autocad")` et les routes `cad/*` du plugin.
+2. L'enregistrer via `register_*_nodes` dans `app/nodes/__init__.py`.
+3. Le catalogue `/v1/nodes` et l'UI se mettent à jour automatiquement.
+4. Test pytest dans `apps/backend/tests/` (mocker le connecteur si besoin).
 
 ## Ajouter un endpoint backend
 

@@ -1,23 +1,29 @@
 import { useMemo, useState } from "react";
 import { Search, Star } from "lucide-react";
-import { searchNodes, NODE_CATALOG } from "../../lib/nodeCatalog";
-import { SECURITY_LABELS } from "../../lib/types";
+import { useCatalogStore } from "../../stores/catalogStore";
 import { useWorkflowStore } from "../../stores/workflowStore";
+import { SECURITY_LABELS } from "../../lib/types";
 import { cn } from "../../lib/cn";
-
-const CATEGORIES = [...new Set(NODE_CATALOG.map((n) => n.category))].sort();
 
 export default function LeftSidebar() {
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<string | null>(null);
   const [favorites, setFavorites] = useState<Set<string>>(new Set());
   const addNode = useWorkflowStore((s) => s.addNode);
+  const catalogSource = useCatalogStore((s) => s.source);
+  const allNodes = useCatalogStore((s) => s.nodes);
+  const search = useCatalogStore((s) => s.search);
 
   const results = useMemo(() => {
-    let list = searchNodes(query);
+    let list = search(query);
     if (category) list = list.filter((n) => n.category === category);
     return list;
-  }, [query, category]);
+  }, [query, category, search, allNodes]);
+
+  const categories = useMemo(
+    () => [...new Set(allNodes.map((n) => n.category))].sort(),
+    [allNodes]
+  );
 
   const onDragStart = (e: React.DragEvent, type: string) => {
     e.dataTransfer.setData("application/kjl-node-type", type);
@@ -40,28 +46,33 @@ export default function LeftSidebar() {
             className="w-full bg-transparent text-text-primary outline-none placeholder:text-text-secondary"
           />
         </div>
-        <div className="mt-2 flex flex-wrap gap-1">
-          <button
-            onClick={() => setCategory(null)}
-            className={cn(
-              "rounded px-1.5 py-0.5 text-[10px]",
-              !category ? "bg-accent text-white" : "bg-panel-alt text-text-secondary"
-            )}
-          >
-            All
-          </button>
-          {CATEGORIES.map((c) => (
+        <div className="mt-1.5 flex items-center justify-between">
+          <div className="flex flex-wrap gap-1">
             <button
-              key={c}
-              onClick={() => setCategory(category === c ? null : c)}
+              onClick={() => setCategory(null)}
               className={cn(
                 "rounded px-1.5 py-0.5 text-[10px]",
-                category === c ? "bg-accent text-white" : "bg-panel-alt text-text-secondary"
+                !category ? "bg-accent text-white" : "bg-panel-alt text-text-secondary"
               )}
             >
-              {c}
+              All
             </button>
-          ))}
+            {categories.slice(0, 8).map((c) => (
+              <button
+                key={c}
+                onClick={() => setCategory(category === c ? null : c)}
+                className={cn(
+                  "rounded px-1.5 py-0.5 text-[10px]",
+                  category === c ? "bg-accent text-white" : "bg-panel-alt text-text-secondary"
+                )}
+              >
+                {c}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="mt-1 text-[9px] uppercase tracking-wide text-text-secondary/60">
+          {catalogSource === "backend" ? "Engine catalog" : "Offline seed catalog"} · {allNodes.length} nodes
         </div>
       </div>
 

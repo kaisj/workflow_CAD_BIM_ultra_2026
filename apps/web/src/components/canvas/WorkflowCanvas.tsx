@@ -9,8 +9,8 @@ import {
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import KjlNode from "./KjlNode";
+import { useCatalogStore } from "../../stores/catalogStore";
 import { useWorkflowStore } from "../../stores/workflowStore";
-import { NODE_CATALOG_BY_TYPE } from "../../lib/nodeCatalog";
 
 const nodeTypes: NodeTypes = { kjlNode: KjlNode };
 
@@ -33,7 +33,7 @@ export default function WorkflowCanvas() {
     (e: React.DragEvent) => {
       e.preventDefault();
       const type = e.dataTransfer.getData("application/kjl-node-type");
-      if (!type || !NODE_CATALOG_BY_TYPE.has(type)) return;
+      if (!type || !useCatalogStore.getState().byType.has(type)) return;
       const bounds = (e.currentTarget as HTMLElement).getBoundingClientRect();
       // position in flow coordinates approximated via screenToFlowPosition would
       // be better; store coordinates relative to pane for Phase 1.

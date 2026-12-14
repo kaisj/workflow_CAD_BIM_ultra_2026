@@ -1,9 +1,9 @@
-import { NODE_CATALOG_BY_TYPE } from "../../lib/nodeCatalog";
+import { useCatalogStore } from "../../stores/catalogStore";
+import { useWorkflowStore } from "../../stores/workflowStore";
 import {
   EXECUTION_STATE_LABELS,
   SECURITY_LABELS,
 } from "../../lib/types";
-import { useWorkflowStore } from "../../stores/workflowStore";
 import { cn } from "../../lib/cn";
 
 export default function RightInspector() {
@@ -25,7 +25,7 @@ export default function RightInspector() {
     );
   }
 
-  const desc = NODE_CATALOG_BY_TYPE.get(node.data.nodeType);
+  const desc = useCatalogStore((s) => s.byType.get(node.data.nodeType));
   const state = node.data.state;
 
   return (
