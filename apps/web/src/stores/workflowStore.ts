@@ -18,6 +18,7 @@ export interface KjlNodeData extends Record<string, unknown> {
   state: ExecutionState;
   preview?: string;
   disabled?: boolean;
+  onError?: "stop" | "continue";
   parameters?: Record<string, unknown>;
 }
 
@@ -42,6 +43,7 @@ interface WorkflowState {
   addNodeAt: (nodeType: string, position: { x: number; y: number }) => string | null;
   quickAddAfter: (sourceId: string, sourceHandle: string, targetType: string) => void;
   updateNodeParams: (nodeId: string, parameters: Record<string, unknown>) => void;
+  updateNode: (nodeId: string, patch: Partial<KjlNodeData>) => void;
   toggleDisabled: (nodeId: string) => void;
   autoLayout: () => void;
   removeNode: (nodeId: string) => void;
@@ -143,6 +145,13 @@ export const useWorkflowStore = create<WorkflowState>((set, get) => {
         targetHandle: targetPort,
       });
     },
+
+    updateNode: (nodeId, patch) =>
+      set({
+        nodes: get().nodes.map((n) =>
+          n.id === nodeId ? { ...n, data: { ...n.data, ...patch } } : n
+        ),
+      }),
 
     updateNodeParams: (nodeId, parameters) =>
       set({
@@ -290,6 +299,7 @@ export const useWorkflowStore = create<WorkflowState>((set, get) => {
           position: n.position,
           state: n.data.state,
           disabled: !!n.data.disabled,
+          on_error: n.data.onError ?? "stop",
           parameters: n.data.parameters ?? {},
         })),
         connections: edges.map((e) => ({
@@ -320,6 +330,7 @@ export const useWorkflowStore = create<WorkflowState>((set, get) => {
               label: (n.label as string) ?? desc?.name ?? nodeType,
               state: (n.state as ExecutionState) ?? "idle",
               disabled: !!n.disabled,
+              onError: (n.on_error as "stop" | "continue") ?? "stop",
               parameters: (n.parameters as Record<string, unknown>) ?? {},
             },
           };

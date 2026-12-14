@@ -117,7 +117,8 @@ class WorkflowEngine:
                 executor = self.registry.require(gnode.type)
             except KeyError as err:
                 ctx.node_states[nid] = "error"
-                failed_upstream.add(nid)
+                if gnode.on_error != "continue":
+                    failed_upstream.add(nid)
                 report.results.append(NodeRunResult(
                     node_id=nid, node_type=gnode.type, state="error",
                     error=str(err),
@@ -173,7 +174,8 @@ class WorkflowEngine:
             except asyncio.TimeoutError:
                 duration = (time.monotonic() - t0) * 1000
                 ctx.node_states[nid] = "error"
-                failed_upstream.add(nid)
+                if gnode.on_error != "continue":
+                    failed_upstream.add(nid)
                 err = f"Node timed out after {timeout:.0f}s"
                 report.results.append(NodeRunResult(
                     node_id=nid, node_type=gnode.type, state="error",
@@ -195,7 +197,8 @@ class WorkflowEngine:
             except Exception as err:  # noqa: BLE001 — node boundary
                 duration = (time.monotonic() - t0) * 1000
                 ctx.node_states[nid] = "error"
-                failed_upstream.add(nid)
+                if gnode.on_error != "continue":
+                    failed_upstream.add(nid)
                 message = str(err) or err.__class__.__name__
                 report.results.append(NodeRunResult(
                     node_id=nid, node_type=gnode.type, state="error",

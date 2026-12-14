@@ -16,6 +16,7 @@ class GraphNode:
     label: str = ""
     parameters: dict = field(default_factory=dict)
     disabled: bool = False
+    on_error: str = "stop"  # "stop" | "continue"
 
 
 @dataclass
@@ -50,6 +51,7 @@ class WorkflowGraph:
                 label=raw.get("label") or ntype,
                 parameters=raw.get("parameters") or {},
                 disabled=bool(raw.get("disabled")),
+                on_error=str(raw.get("on_error") or raw.get("onError") or "stop"),
             )
 
         edges: list[GraphEdge] = []
