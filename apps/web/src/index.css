@@ -1,0 +1,104 @@
+@import "tailwindcss";
+
+/* Design tokens — color = meaning (see CHARTER_AMENDMENTS UX/UI §3).
+   Data-type colors are CSS vars so edges/ports stay consistent. */
+:root,
+[data-theme="dark"] {
+  --bg-app: #0b0f14;
+  --bg-panel: #11161d;
+  --bg-panel-alt: #161d27;
+  --bg-canvas: #0d1117;
+  --border-subtle: #232c38;
+  --text-primary: #e6edf3;
+  --text-secondary: #9aa7b4;
+  --accent: #4f8cff;
+  --success: #3fb96f;
+  --warning: #d9a13b;
+  --danger: #e5534b;
+  --radius: 8px;
+  color-scheme: dark;
+}
+
+[data-theme="light"] {
+  --bg-app: #f6f8fa;
+  --bg-panel: #ffffff;
+  --bg-panel-alt: #eef1f5;
+  --bg-canvas: #f0f2f6;
+  --border-subtle: #d0d7de;
+  --text-primary: #1f2328;
+  --text-secondary: #59636e;
+  --accent: #2f6fed;
+  --success: #1a7f3c;
+  --warning: #9a6700;
+  --danger: #cf222e;
+  color-scheme: light;
+}
+
+[data-theme="contrast"] {
+  --bg-app: #000000;
+  --bg-panel: #0a0a0a;
+  --bg-panel-alt: #141414;
+  --bg-canvas: #050505;
+  --border-subtle: #3a3a3a;
+  --text-primary: #ffffff;
+  --text-secondary: #c9c9c9;
+  --accent: #7aa2ff;
+  --success: #6ee7a0;
+  --warning: #ffd479;
+  --danger: #ff8a80;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-app: var(--bg-app);
+  --color-panel: var(--bg-panel);
+  --color-panel-alt: var(--bg-panel-alt);
+  --color-canvas: var(--bg-canvas);
+  --color-border-subtle: var(--border-subtle);
+  --color-text-primary: var(--text-primary);
+  --color-text-secondary: var(--text-secondary);
+  --color-accent: var(--accent);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-danger: var(--danger);
+  --radius-panel: var(--radius);
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  background: var(--bg-app);
+  color: var(--text-primary);
+  font-family: "Inter", system-ui, sans-serif;
+  font-size: 13px;
+}
+
+.mono {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+}
+
+/* Node / port accents by data type */
+.port-any { --port: #8b949e; }
+.port-string { --port: #a371f7; }
+.port-number { --port: #58a6ff; }
+.port-boolean { --port: #3fb96f; }
+.port-list { --port: #d29922; }
+.port-cad-entity { --port: #f778ba; }
+.port-cad-document { --port: #39c5cf; }
+.port-excel { --port: #217346; }
+.port-file { --port: #e5534b; }
+.port-json { --port: #bc8cff; }
+.port-null { --port: #6e7681; }
+
+.react-flow__handle {
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--bg-panel);
+}
+.react-flow__edge-path {
+  stroke-width: 1.5;
+}

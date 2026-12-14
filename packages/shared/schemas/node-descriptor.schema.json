@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://kjl.local/schemas/node-descriptor.schema.json",
+  "title": "KJLNodeDescriptor",
+  "description": "Node catalog entry — one per available node type.",
+  "type": "object",
+  "required": ["type", "name", "category", "inputs", "outputs", "security_class"],
+  "properties": {
+    "type": { "type": "string", "minLength": 1 },
+    "name": { "type": "string", "minLength": 1 },
+    "description": { "type": "string", "default": "" },
+    "category": { "type": "string", "minLength": 1 },
+    "icon": { "type": "string" },
+    "aliases": { "type": "array", "items": { "type": "string" } },
+    "security_class": {
+      "type": "string",
+      "enum": [
+        "read_only", "write", "destructive", "external_file",
+        "script", "native_code"
+      ]
+    },
+    "inputs": {
+      "type": "array",
+      "items": { "$ref": "#/definitions/PortSpec" }
+    },
+    "outputs": {
+      "type": "array",
+      "items": { "$ref": "#/definitions/PortSpec" }
+    },
+    "parameters": {
+      "type": "array",
+      "items": { "$ref": "#/definitions/ParameterSpec" }
+    },
+    "mocked": {
+      "type": "boolean",
+      "default": false,
+      "description": "True when the node is a prototype/simulation with no real backend."
+    }
+  },
+  "additionalProperties": false,
+  "definitions": {
+    "PortSpec": {
+      "type": "object",
+      "required": ["name", "data_type"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "data_type": { "type": "string", "minLength": 1 },
+        "required": { "type": "boolean", "default": true },
+        "description": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "ParameterSpec": {
+      "type": "object",
+      "required": ["name", "data_type"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "data_type": { "type": "string", "minLength": 1 },
+        "default": {},
+        "required": { "type": "boolean", "default": false },
+        "description": { "type": "string" }
+      },
+      "additionalProperties": false
+    }
+  }
+}

@@ -1,0 +1,96 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://kjl.local/schemas/workflow.schema.json",
+  "title": "KJLWorkflow",
+  "description": "Portable workflow document (.kjlflow.json). Versioned contract v1.",
+  "type": "object",
+  "required": ["id", "name", "format_version", "nodes", "connections"],
+  "properties": {
+    "id": { "type": "string", "minLength": 1 },
+    "name": { "type": "string", "minLength": 1 },
+    "description": { "type": "string", "default": "" },
+    "format_version": { "type": "string", "const": "1.0" },
+    "engine_compatibility": { "type": "string", "default": ">=0.1.0" },
+    "created_at": { "type": "string", "format": "date-time" },
+    "updated_at": { "type": "string", "format": "date-time" },
+    "variables": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "parameters": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "nodes": {
+      "type": "array",
+      "items": { "$ref": "#/definitions/NodeInstance" }
+    },
+    "connections": {
+      "type": "array",
+      "items": { "$ref": "#/definitions/Connection" }
+    },
+    "execution_settings": {
+      "type": "object",
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": ["manual", "auto", "simulation", "batch"],
+          "default": "manual"
+        },
+        "cancel_on_error": { "type": "boolean", "default": false }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false,
+  "definitions": {
+    "NodeInstance": {
+      "type": "object",
+      "required": ["node_id", "type", "position"],
+      "properties": {
+        "node_id": { "type": "string", "minLength": 1 },
+        "type": { "type": "string", "minLength": 1 },
+        "label": { "type": "string" },
+        "position": {
+          "type": "object",
+          "required": ["x", "y"],
+          "properties": {
+            "x": { "type": "number" },
+            "y": { "type": "number" }
+          },
+          "additionalProperties": false
+        },
+        "parameters": { "type": "object", "additionalProperties": true },
+        "state": {
+          "type": "string",
+          "enum": [
+            "idle", "ready", "running", "success", "warning",
+            "error", "skipped", "waiting_for_user", "cancelled"
+          ],
+          "default": "idle"
+        }
+      },
+      "additionalProperties": false
+    },
+    "Connection": {
+      "type": "object",
+      "required": ["id", "source", "target"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "source": { "$ref": "#/definitions/PortRef" },
+        "target": { "$ref": "#/definitions/PortRef" },
+        "data_type": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "PortRef": {
+      "type": "object",
+      "required": ["node_id", "port"],
+      "properties": {
+        "node_id": { "type": "string", "minLength": 1 },
+        "port": { "type": "string", "minLength": 1 }
+      },
+      "additionalProperties": false
+    }
+  }
+}

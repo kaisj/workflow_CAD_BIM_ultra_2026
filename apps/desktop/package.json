@@ -1,0 +1,22 @@
+{
+  "name": "@kjl/desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "KJL AutoCAD Automation Studio — Electron shell",
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "build": "electron-builder"
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "local.kjl.autocad-studio",
+    "productName": "KJL AutoCAD Automation Studio",
+    "directories": { "output": "release" },
+    "files": ["main.cjs", "preload.cjs"],
+    "win": { "target": ["nsis", "portable"] }
+  }
+}

@@ -1,0 +1,26 @@
+[project]
+name = "kjl-studio-backend"
+version = "0.1.0"
+description = "KJL AutoCAD Automation Studio — Python backend (Flask)"
+requires-python = ">=3.12"
+dependencies = [
+    "flask>=3.1,<4",
+    "pydantic>=2.9,<3",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3",
+    "pytest-cov>=6",
+]
+
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["app*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
