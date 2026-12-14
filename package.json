@@ -9,6 +9,7 @@
     "packages/shared"
   ],
   "scripts": {
+    "dev": "node scripts/dev.mjs",
     "dev:web": "npm run dev -w apps/web",
     "dev:backend": "python -m apps.backend.app",
     "build:web": "npm run build -w apps/web",

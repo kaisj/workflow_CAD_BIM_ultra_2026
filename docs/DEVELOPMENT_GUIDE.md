@@ -18,8 +18,9 @@ apps/backend/.venv/Scripts/pip install -e "apps/backend[dev]"   # Windows
 
 | Action | Commande |
 |---|---|
-| Frontend dev | `npm run dev:web` (http://localhost:5173, proxy `/v1` → :8765) |
-| Backend dev | `cd apps/backend && .venv/Scripts/python -m app` |
+| **Tout lancer (recommandé)** | `npm run dev` → backend :8765 + web :5173, Ctrl+C arrête les deux |
+| Frontend seul | `npm run dev:web` (http://localhost:5173, proxy `/v1` → :8765) |
+| Backend seul | `cd apps/backend && .venv/Scripts/python -m app` |
 | Desktop dev | `npm run build:web` puis `cd apps/desktop && npx electron .` avec `VITE_DEV_SERVER_URL=http://localhost:5173` |
 | Build web | `npm run build:web` |
 | Régénérer contrats | `npm run build:shared` (après modif de `packages/shared/schemas/*`) |
