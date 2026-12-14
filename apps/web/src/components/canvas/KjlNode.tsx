@@ -1,4 +1,4 @@
-import { memo, useMemo, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { Handle, Position, type NodeProps } from "@xyflow/react";
 import {
   AlertTriangle,
@@ -63,6 +63,29 @@ function KjlNodeView({ id, data, selected }: NodeProps<KjlNode>) {
 
   const [quickAddPort, setQuickAddPort] = useState<string | null>(null);
   const [quickAddQuery, setQuickAddQuery] = useState("");
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  // Close quick-add on Escape or outside click.
+  useEffect(() => {
+    if (quickAddPort === null) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        setQuickAddPort(null);
+      }
+    };
+    const onDown = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setQuickAddPort(null);
+      }
+    };
+    window.addEventListener("keydown", onKey, true);
+    window.addEventListener("mousedown", onDown, true);
+    return () => {
+      window.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("mousedown", onDown, true);
+    };
+  }, [quickAddPort]);
 
   const state = (data.state as ExecutionState) ?? "idle";
   const style = STATE_STYLE[state];
@@ -194,7 +217,8 @@ function KjlNodeView({ id, data, selected }: NodeProps<KjlNode>) {
             <button
               onClick={(e) => {
                 e.stopPropagation();
-                openQuickAdd(p.name);
+                if (quickAddPort === p.name) setQuickAddPort(null);
+                else openQuickAdd(p.name);
               }}
               className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full border border-border-subtle bg-panel-alt text-text-secondary opacity-0 transition-opacity hover:border-accent hover:text-accent group-hover/port:opacity-100"
               title={`Quick-add node after ${p.name}`}
@@ -212,8 +236,10 @@ function KjlNodeView({ id, data, selected }: NodeProps<KjlNode>) {
             {/* Quick-add menu */}
             {quickAddPort === p.name && (
               <div
+                ref={menuRef}
                 className="absolute right-0 top-6 z-50 w-56 rounded-md border border-border-subtle bg-panel-alt shadow-xl"
                 onClick={(e) => e.stopPropagation()}
+                onMouseDown={(e) => e.stopPropagation()}
               >
                 <div className="border-b border-border-subtle p-1.5">
                   <input
