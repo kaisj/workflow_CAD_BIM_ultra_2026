@@ -10,6 +10,7 @@ export default function RightInspector() {
   const selectedId = useWorkflowStore((s) => s.selectedNodeId);
   const nodes = useWorkflowStore((s) => s.nodes);
   const removeNode = useWorkflowStore((s) => s.removeNode);
+  const catalogByType = useCatalogStore((s) => s.byType);
 
   const node = nodes.find((n) => n.id === selectedId);
   if (!node) {
@@ -25,7 +26,7 @@ export default function RightInspector() {
     );
   }
 
-  const desc = useCatalogStore((s) => s.byType.get(node.data.nodeType));
+  const desc = catalogByType.get(node.data.nodeType);
   const state = node.data.state;
 
   return (
