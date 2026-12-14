@@ -113,6 +113,22 @@ def test_engine_unknown_node_errors_and_skips_dependents():
     assert states["v"] == "skipped"
 
 
+def test_engine_disabled_node_is_skipped():
+    engine = WorkflowEngine(build_registry())
+    disabled = node("m", "core.math", {"operation": "mul"})
+    disabled["disabled"] = True
+    workflow = wf(
+        [node("v", "core.value", {"value": 21}), disabled],
+        [conn("1", "v", "value", "m", "a")],
+    )
+    report = run(engine.run(workflow, mode="manual", connectors={}))
+    states = {r.node_id: r.state for r in report.results}
+    assert states["v"] == "success"
+    assert states["m"] == "skipped"
+    skipped = next(r for r in report.results if r.node_id == "m")
+    assert skipped.preview == "node disabled"
+
+
 def test_engine_simulation_vetoes_external_file():
     engine = WorkflowEngine(build_registry())
     workflow = wf(

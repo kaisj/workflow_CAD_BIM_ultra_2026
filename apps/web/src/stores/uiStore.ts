@@ -10,9 +10,11 @@ interface UiState {
   rightPanelOpen: boolean;
   bottomPanelOpen: boolean;
   executionMode: "manual" | "simulation";
+  routingMode: "bezier" | "orthogonal";
   setTheme: (t: ThemeName) => void;
   togglePanel: (which: "left" | "right" | "bottom") => void;
   setExecutionMode: (m: "manual" | "simulation") => void;
+  setRoutingMode: (m: "bezier" | "orthogonal") => void;
 }
 
 export const useUiStore = create<UiState>()(
@@ -24,6 +26,7 @@ export const useUiStore = create<UiState>()(
       rightPanelOpen: true,
       bottomPanelOpen: true,
       executionMode: "simulation", // safe by default (charter UX §4)
+      routingMode: "bezier",
       setTheme: (theme) => set({ theme }),
       togglePanel: (which) =>
         set((s) => ({
@@ -32,6 +35,7 @@ export const useUiStore = create<UiState>()(
           bottomPanelOpen: which === "bottom" ? !s.bottomPanelOpen : s.bottomPanelOpen,
         })),
       setExecutionMode: (executionMode) => set({ executionMode }),
+      setRoutingMode: (routingMode) => set({ routingMode }),
     }),
     { name: "kjl-ui" }
   )

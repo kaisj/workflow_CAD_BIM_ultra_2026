@@ -15,6 +15,7 @@ class GraphNode:
     type: str
     label: str = ""
     parameters: dict = field(default_factory=dict)
+    disabled: bool = False
 
 
 @dataclass
@@ -48,6 +49,7 @@ class WorkflowGraph:
                 type=ntype,
                 label=raw.get("label") or ntype,
                 parameters=raw.get("parameters") or {},
+                disabled=bool(raw.get("disabled")),
             )
 
         edges: list[GraphEdge] = []

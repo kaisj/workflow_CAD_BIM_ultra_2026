@@ -1,4 +1,4 @@
-import { memo } from "react";
+import { memo, useMemo, useState } from "react";
 import { Handle, Position, type NodeProps } from "@xyflow/react";
 import {
   AlertTriangle,
@@ -6,17 +6,30 @@ import {
   CheckCircle2,
   Circle,
   Clock,
+  Eye,
+  EyeOff,
   Loader2,
   OctagonX,
+  Plus,
   ShieldAlert,
+  Trash2,
 } from "lucide-react";
 import { useCatalogStore } from "../../stores/catalogStore";
+import { useWorkflowStore } from "../../stores/workflowStore";
 import {
   EXECUTION_STATE_LABELS,
   SECURITY_LABELS,
   type ExecutionState,
   type SecurityClass,
 } from "../../lib/types";
+import {
+  categoryAccent,
+  configSummary,
+  nodeIcon,
+  portColor,
+  portDotClass,
+  quickAddCandidates,
+} from "../../lib/nodeVisuals";
 import type { KjlNode } from "../../stores/workflowStore";
 import { cn } from "../../lib/cn";
 
@@ -41,26 +54,75 @@ const SECURITY_ICON: Record<SecurityClass, React.ReactNode> = {
   native_code: <ShieldAlert size={10} className="text-danger" />,
 };
 
-function KjlNodeView({ data, selected }: NodeProps<KjlNode>) {
+function KjlNodeView({ id, data, selected }: NodeProps<KjlNode>) {
   const desc = useCatalogStore((s) => s.byType.get(data.nodeType));
+  const catalog = useCatalogStore((s) => s.nodes);
+  const quickAddAfter = useWorkflowStore((s) => s.quickAddAfter);
+  const toggleDisabled = useWorkflowStore((s) => s.toggleDisabled);
+  const removeNode = useWorkflowStore((s) => s.removeNode);
+
+  const [quickAddPort, setQuickAddPort] = useState<string | null>(null);
+  const [quickAddQuery, setQuickAddQuery] = useState("");
+
   const state = (data.state as ExecutionState) ?? "idle";
   const style = STATE_STYLE[state];
   const sec = desc?.security_class ?? "read_only";
+  const accent = categoryAccent(desc?.category);
+  const Icon = nodeIcon(data.nodeType, desc?.category);
+  const disabled = !!data.disabled;
+
+  const summary = useMemo(
+    () => configSummary(data.parameters, desc?.parameters),
+    [data.parameters, desc?.parameters]
+  );
+
+  const candidates = useMemo(() => {
+    const q = quickAddQuery.trim().toLowerCase();
+    const list = quickAddCandidates(catalog, data.nodeType);
+    if (!q) return list.slice(0, 30);
+    return list
+      .filter(
+        (d) =>
+          d.name.toLowerCase().includes(q) ||
+          d.type.toLowerCase().includes(q) ||
+          d.category.toLowerCase().includes(q)
+      )
+      .slice(0, 30);
+  }, [catalog, data.nodeType, quickAddQuery]);
+
+  const openQuickAdd = (port: string) => {
+    setQuickAddPort(port);
+    setQuickAddQuery("");
+  };
 
   return (
     <div
       className={cn(
-        "min-w-[180px] rounded-lg border bg-panel shadow-md",
+        "group/node w-[248px] rounded-lg border bg-panel shadow-md transition-opacity",
         style.ring,
-        selected && "ring-2 ring-accent"
+        selected && "ring-2 ring-accent",
+        disabled && "opacity-55 saturate-50"
       )}
+      style={{ borderTop: `3px solid ${accent}` }}
     >
-      <div className="flex items-center gap-1.5 border-b border-border-subtle px-2.5 py-1.5">
+      {/* Header */}
+      <div className="flex items-center gap-1.5 px-2.5 pb-1 pt-1.5">
         <span className="text-text-secondary">{style.icon}</span>
-        <span className="flex-1 truncate font-medium text-text-primary">
+        <span
+          className="flex h-5 w-5 items-center justify-center rounded"
+          style={{ backgroundColor: `${accent}22`, color: accent }}
+        >
+          <Icon size={12} />
+        </span>
+        <span className="flex-1 truncate font-medium text-text-primary" title={data.label}>
           {data.label}
         </span>
         <span title={SECURITY_LABELS[sec]}>{SECURITY_ICON[sec]}</span>
+        {disabled && (
+          <span className="rounded bg-panel-alt px-1 text-[9px] font-semibold uppercase text-text-secondary">
+            Off
+          </span>
+        )}
         {desc?.mocked && (
           <span
             className="rounded bg-warning/15 px-1 text-[9px] font-semibold uppercase text-warning"
@@ -69,42 +131,158 @@ function KjlNodeView({ data, selected }: NodeProps<KjlNode>) {
             Maquette
           </span>
         )}
+        {/* Hover actions */}
+        <span className="hidden items-center gap-0.5 group-hover/node:flex">
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              toggleDisabled(id);
+            }}
+            className="rounded p-0.5 text-text-secondary hover:bg-panel-alt hover:text-text-primary"
+            title={disabled ? "Enable node" : "Disable node"}
+          >
+            {disabled ? <EyeOff size={11} /> : <Eye size={11} />}
+          </button>
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              removeNode(id);
+            }}
+            className="rounded p-0.5 text-text-secondary hover:bg-danger/20 hover:text-danger"
+            title="Delete node"
+          >
+            <Trash2 size={11} />
+          </button>
+        </span>
       </div>
 
-      <div className="px-2.5 py-1.5">
+      {/* Ports */}
+      <div className="px-1.5 pb-1">
         {(desc?.inputs ?? []).map((p) => (
-          <div key={p.name} className="flex items-center gap-1.5 py-0.5 text-[11px] text-text-secondary">
+          <div
+            key={p.name}
+            className="group/port flex items-center gap-1.5 rounded px-1 py-0.5 text-[11px] text-text-secondary hover:bg-panel-alt"
+            title={p.description ?? `${p.data_type}${p.required ? " (required)" : ""}`}
+          >
             <Handle
               type="target"
               position={Position.Left}
               id={p.name}
-              className="!bg-[var(--port,#8b949e)]"
-              style={{ ["--port" as string]: `var(--port-${p.data_type.replace(/_/g, "-")}, #8b949e)` }}
+              className={cn("!h-2.5 !w-2.5 !border-0", portDotClass(p.data_type))}
+              style={{ backgroundColor: portColor(p.data_type) }}
             />
+            <span className="w-1.5 shrink-0 text-[8px] text-text-secondary/50">
+              {p.required ? "●" : "○"}
+            </span>
             <span className="truncate">{p.name}</span>
+            <span className="mono ml-auto text-[9px] text-text-secondary/60">{p.data_type}</span>
           </div>
         ))}
+
+        {(desc?.outputs ?? []).length > 0 && (
+          <div className="mx-1 my-0.5 border-t border-border-subtle/60" />
+        )}
+
         {(desc?.outputs ?? []).map((p) => (
-          <div key={p.name} className="flex items-center justify-end gap-1.5 py-0.5 text-[11px] text-text-secondary">
-            <span className="truncate">{p.name}</span>
+          <div
+            key={p.name}
+            className="group/port relative flex items-center gap-1.5 rounded px-1 py-0.5 text-[11px] text-text-secondary hover:bg-panel-alt"
+            title={p.description ?? p.data_type}
+          >
+            <span className="mono text-[9px] text-text-secondary/60">{p.data_type}</span>
+            <span className="flex-1 truncate text-right">{p.name}</span>
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                openQuickAdd(p.name);
+              }}
+              className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full border border-border-subtle bg-panel-alt text-text-secondary opacity-0 transition-opacity hover:border-accent hover:text-accent group-hover/port:opacity-100"
+              title={`Quick-add node after ${p.name}`}
+            >
+              <Plus size={9} />
+            </button>
             <Handle
               type="source"
               position={Position.Right}
               id={p.name}
-              className="!bg-[var(--port,#8b949e)]"
-              style={{ ["--port" as string]: `var(--port-${p.data_type.replace(/_/g, "-")}, #8b949e)` }}
+              className={cn("!h-2.5 !w-2.5 !border-0", portDotClass(p.data_type))}
+              style={{ backgroundColor: portColor(p.data_type) }}
             />
+
+            {/* Quick-add menu */}
+            {quickAddPort === p.name && (
+              <div
+                className="absolute right-0 top-6 z-50 w-56 rounded-md border border-border-subtle bg-panel-alt shadow-xl"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="border-b border-border-subtle p-1.5">
+                  <input
+                    autoFocus
+                    value={quickAddQuery}
+                    onChange={(e) => setQuickAddQuery(e.target.value)}
+                    placeholder="Search nodes…"
+                    className="w-full rounded border border-border-subtle bg-panel px-1.5 py-1 text-[11px] text-text-primary outline-none focus:border-accent"
+                  />
+                </div>
+                <div className="max-h-56 overflow-y-auto p-1">
+                  {candidates.length === 0 && (
+                    <div className="px-2 py-3 text-center text-[10px] italic text-text-secondary">
+                      No compatible node
+                    </div>
+                  )}
+                  {candidates.map((d) => (
+                    <button
+                      key={d.type}
+                      onClick={() => {
+                        quickAddAfter(id, p.name, d.type);
+                        setQuickAddPort(null);
+                      }}
+                      className="flex w-full items-center gap-1.5 rounded px-1.5 py-1 text-left text-[11px] text-text-primary hover:bg-panel"
+                    >
+                      <span
+                        className="h-1.5 w-1.5 shrink-0 rounded-full"
+                        style={{ backgroundColor: categoryAccent(d.category) }}
+                      />
+                      <span className="flex-1 truncate">{d.name}</span>
+                      <span className="mono text-[9px] text-text-secondary/60">
+                        {d.inputs[0]?.data_type}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         ))}
-        {data.preview && (
-          <div className="mono mt-1 truncate text-[10px] text-text-secondary">
-            {data.preview}
+
+        {(desc?.inputs ?? []).length === 0 && (desc?.outputs ?? []).length === 0 && (
+          <div className="px-1 py-1 text-[10px] italic text-text-secondary/60">
+            No ports
           </div>
         )}
-        <div className="mt-1 text-[9px] uppercase tracking-wide text-text-secondary/70">
-          {EXECUTION_STATE_LABELS[state]}
-        </div>
       </div>
+
+      {/* Config summary + telemetry */}
+      {(summary || data.preview || state !== "idle") && (
+        <div className="border-t border-border-subtle/60 px-2.5 py-1.5">
+          {summary && (
+            <div className="mono truncate text-[10px] text-text-secondary" title={summary}>
+              {summary}
+            </div>
+          )}
+          {data.preview && (
+            <div className="mono truncate text-[10px] text-accent" title={data.preview}>
+              {data.preview}
+            </div>
+          )}
+          <div className="mt-0.5 flex items-center justify-between text-[9px] uppercase tracking-wide text-text-secondary/70">
+            <span>{EXECUTION_STATE_LABELS[state]}</span>
+            {desc?.category && (
+              <span className="normal-case tracking-normal">{desc.category}</span>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

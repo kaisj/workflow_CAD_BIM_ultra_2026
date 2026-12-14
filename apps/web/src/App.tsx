@@ -16,7 +16,9 @@ export default function App() {
   const undo = useWorkflowStore((s) => s.undo);
   const redo = useWorkflowStore((s) => s.redo);
   const removeNode = useWorkflowStore((s) => s.removeNode);
+  const removeEdge = useWorkflowStore((s) => s.removeEdge);
   const selectedNodeId = useWorkflowStore((s) => s.selectedNodeId);
+  const selectedEdgeId = useWorkflowStore((s) => s.selectedEdgeId);
 
   const loadCatalog = useCatalogStore((s) => s.load);
 
@@ -37,13 +39,14 @@ export default function App() {
       } else if (mod && (e.key.toLowerCase() === "y" || (e.key.toLowerCase() === "z" && e.shiftKey))) {
         e.preventDefault();
         redo();
-      } else if (e.key === "Delete" && selectedNodeId) {
-        removeNode(selectedNodeId);
+      } else if (e.key === "Delete") {
+        if (selectedNodeId) removeNode(selectedNodeId);
+        else if (selectedEdgeId) removeEdge(selectedEdgeId);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [undo, redo, removeNode, selectedNodeId]);
+  }, [undo, redo, removeNode, removeEdge, selectedNodeId, selectedEdgeId]);
 
   return (
     <div className="flex h-full flex-col bg-app text-text-primary">

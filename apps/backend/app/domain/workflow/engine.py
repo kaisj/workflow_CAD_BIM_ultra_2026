@@ -90,6 +90,16 @@ class WorkflowEngine:
                 break
 
             gnode = graph.nodes[nid]
+            if gnode.disabled:
+                ctx.node_states[nid] = "skipped"
+                preview = "node disabled"
+                report.results.append(NodeRunResult(
+                    node_id=nid, node_type=gnode.type, state="skipped",
+                    preview=preview,
+                ))
+                ctx.node_previews[nid] = preview
+                emit_state(emit, nid, "skipped", preview)
+                continue
             # Skip nodes whose upstream failed
             upstream_failed = any(
                 e.source_id in failed_upstream for e in graph.incoming(nid)

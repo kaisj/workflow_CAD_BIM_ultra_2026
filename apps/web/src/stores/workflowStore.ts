@@ -17,6 +17,8 @@ export interface KjlNodeData extends Record<string, unknown> {
   label: string;
   state: ExecutionState;
   preview?: string;
+  disabled?: boolean;
+  parameters?: Record<string, unknown>;
 }
 
 export type KjlNode = Node<KjlNodeData>;
@@ -27,6 +29,7 @@ interface WorkflowState {
   nodes: KjlNode[];
   edges: Edge[];
   selectedNodeId: string | null;
+  selectedEdgeId: string | null;
   canUndo: boolean;
   canRedo: boolean;
   _undo: { nodes: KjlNode[]; edges: Edge[] }[];
@@ -36,8 +39,15 @@ interface WorkflowState {
   onEdgesChange: (changes: EdgeChange[]) => void;
   onConnect: (conn: Connection) => void;
   addNode: (nodeType: string, position: { x: number; y: number }) => void;
+  addNodeAt: (nodeType: string, position: { x: number; y: number }) => string | null;
+  quickAddAfter: (sourceId: string, sourceHandle: string, targetType: string) => void;
+  updateNodeParams: (nodeId: string, parameters: Record<string, unknown>) => void;
+  toggleDisabled: (nodeId: string) => void;
+  autoLayout: () => void;
   removeNode: (nodeId: string) => void;
   selectNode: (id: string | null) => void;
+  selectEdge: (id: string | null) => void;
+  removeEdge: (edgeId: string) => void;
   setNodeState: (nodeId: string, state: ExecutionState, preview?: string) => void;
   undo: () => void;
   redo: () => void;
@@ -67,6 +77,7 @@ export const useWorkflowStore = create<WorkflowState>((set, get) => {
     nodes: [],
     edges: [],
     selectedNodeId: null,
+    selectedEdgeId: null,
     canUndo: false,
     canRedo: false,
     _undo: [],
@@ -85,11 +96,11 @@ export const useWorkflowStore = create<WorkflowState>((set, get) => {
       set({ edges: addEdge({ ...conn, animated: false }, get().edges) });
     },
 
-    addNode: (nodeType, position) => {
+    addNodeAt: (nodeType, position) => {
       const desc = useCatalogStore.getState().byType.get(nodeType);
-      if (!desc) return;
+      if (!desc) return null;
       pushHistory();
-      const id = `${nodeType.replace(/[^a-z0-9]+/gi, "_")}_${Date.now().toString(36)}`;
+      const id = `${nodeType.replace(/[^a-z0-9]+/gi, "_")}_${Date.now().toString(36)}${Math.floor(Math.random() * 1296).toString(36)}`;
       const node: KjlNode = {
         id,
         type: "kjlNode",
@@ -98,9 +109,110 @@ export const useWorkflowStore = create<WorkflowState>((set, get) => {
           nodeType,
           label: desc.name,
           state: "idle",
+          parameters: {},
         },
       };
       set({ nodes: [...get().nodes, node] });
+      return id;
+    },
+
+    addNode: (nodeType, position) => {
+      get().addNodeAt(nodeType, position);
+    },
+
+    quickAddAfter: (sourceId, sourceHandle, targetType) => {
+      const { nodes, edges } = get();
+      const source = nodes.find((n) => n.id === sourceId);
+      const desc = useCatalogStore.getState().byType.get(targetType);
+      if (!source || !desc) return;
+      // Prefer the first required input, else the first input port.
+      const targetPort =
+        desc.inputs.find((p) => p.required)?.name ?? desc.inputs[0]?.name;
+      if (!targetPort) return;
+      // Offset below-right of the source, nudged down per existing sibling.
+      const siblings = edges.filter((e) => e.source === sourceId).length;
+      const newId = get().addNodeAt(targetType, {
+        x: source.position.x + 300,
+        y: source.position.y + siblings * 60 + 40,
+      });
+      if (!newId) return;
+      get().onConnect({
+        source: sourceId,
+        sourceHandle,
+        target: newId,
+        targetHandle: targetPort,
+      });
+    },
+
+    updateNodeParams: (nodeId, parameters) =>
+      set({
+        nodes: get().nodes.map((n) =>
+          n.id === nodeId
+            ? { ...n, data: { ...n.data, parameters: { ...n.data.parameters, ...parameters } } }
+            : n
+        ),
+      }),
+
+    toggleDisabled: (nodeId) =>
+      set({
+        nodes: get().nodes.map((n) =>
+          n.id === nodeId
+            ? { ...n, data: { ...n.data, disabled: !n.data.disabled } }
+            : n
+        ),
+      }),
+
+    autoLayout: () => {
+      const { nodes, edges } = get();
+      if (!nodes.length) return;
+      pushHistory();
+      const adj = new Map<string, string[]>();
+      const indeg = new Map<string, number>();
+      const depth = new Map<string, number>();
+      nodes.forEach((n) => {
+        adj.set(n.id, []);
+        indeg.set(n.id, 0);
+        depth.set(n.id, 0);
+      });
+      edges.forEach((e) => {
+        adj.get(e.source)?.push(e.target);
+        indeg.set(e.target, (indeg.get(e.target) ?? 0) + 1);
+      });
+      // Kahn topo; depth = longest path from a source.
+      const queue = nodes.filter((n) => !indeg.get(n.id)).map((n) => n.id);
+      const din = new Map(indeg);
+      const seen = new Set<string>();
+      while (queue.length) {
+        const id = queue.shift()!;
+        seen.add(id);
+        for (const t of adj.get(id) ?? []) {
+          depth.set(t, Math.max(depth.get(t) ?? 0, (depth.get(id) ?? 0) + 1));
+          const d = (din.get(t) ?? 1) - 1;
+          din.set(t, d);
+          if (d === 0) queue.push(t);
+        }
+      }
+      // Cyclic leftovers keep depth 0 but are pushed to the last column.
+      const maxDepth = Math.max(0, ...nodes.map((n) => depth.get(n.id) ?? 0));
+      nodes.forEach((n) => {
+        if (!seen.has(n.id)) depth.set(n.id, maxDepth + 1);
+      });
+      const byDepth = new Map<number, KjlNode[]>();
+      nodes.forEach((n) => {
+        const d = depth.get(n.id) ?? 0;
+        const col = byDepth.get(d) ?? [];
+        col.push(n);
+        byDepth.set(d, col);
+      });
+      const positioned = nodes.map((n) => {
+        const col = byDepth.get(depth.get(n.id) ?? 0)!;
+        const idx = col.indexOf(n);
+        return {
+          ...n,
+          position: { x: (depth.get(n.id) ?? 0) * 360, y: idx * 180 - ((col.length - 1) * 180) / 2 },
+        };
+      });
+      set({ nodes: positioned });
     },
 
     removeNode: (nodeId) => {
@@ -110,11 +222,23 @@ export const useWorkflowStore = create<WorkflowState>((set, get) => {
         edges: get().edges.filter(
           (e) => e.source !== nodeId && e.target !== nodeId
         ),
-        selectedNodeId: get().selectedNodeId === nodeId ? null : get().selectedNodeId,
+        selectedNodeId:
+          get().selectedNodeId === nodeId ? null : get().selectedNodeId,
+        selectedEdgeId: get().selectedEdgeId?.includes(nodeId) ? null : get().selectedEdgeId,
       });
     },
 
-    selectNode: (id) => set({ selectedNodeId: id }),
+    selectNode: (id) => set({ selectedNodeId: id, selectedEdgeId: id ? null : get().selectedEdgeId }),
+
+    selectEdge: (id) => set({ selectedEdgeId: id, selectedNodeId: id ? null : get().selectedNodeId }),
+
+    removeEdge: (edgeId) => {
+      pushHistory();
+      set({
+        edges: get().edges.filter((e) => e.id !== edgeId),
+        selectedEdgeId: get().selectedEdgeId === edgeId ? null : get().selectedEdgeId,
+      });
+    },
 
     setNodeState: (nodeId, state, preview) =>
       set({
@@ -165,6 +289,7 @@ export const useWorkflowStore = create<WorkflowState>((set, get) => {
           label: n.data.label,
           position: n.position,
           state: n.data.state,
+          disabled: !!n.data.disabled,
           parameters: n.data.parameters ?? {},
         })),
         connections: edges.map((e) => ({
@@ -194,7 +319,8 @@ export const useWorkflowStore = create<WorkflowState>((set, get) => {
               nodeType,
               label: (n.label as string) ?? desc?.name ?? nodeType,
               state: (n.state as ExecutionState) ?? "idle",
-              parameters: n.parameters,
+              disabled: !!n.disabled,
+              parameters: (n.parameters as Record<string, unknown>) ?? {},
             },
           };
         }),
