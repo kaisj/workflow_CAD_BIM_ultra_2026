@@ -40,3 +40,7 @@ packages/shared/generated/
 
 # Devin local
 .devin/config.local.json
+
+# Reference material (read-only source repo + archives)
+kjl-pro-tools-2026*/
+*.zip
