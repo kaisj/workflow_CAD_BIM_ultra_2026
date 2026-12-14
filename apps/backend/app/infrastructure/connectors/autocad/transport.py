@@ -1,8 +1,9 @@
-"""HTTP transport to the in-process AutoCAD .NET plugin (KJLProToolsBridge).
+"""HTTP transport to the in-process AutoCAD .NET plugin (KJLBridge).
 
-Ported from the reference repo's cad_plugin_client.py — same wire contract:
+Wire contract (versioned /v1):
 - plugin binds 127.0.0.1 on a dynamic port in 5055..5070
-- per-session token in %LOCALAPPDATA%/KJLProTools/bridge_token_{port}.txt
+- per-session token in %LOCALAPPDATA%/KJLBridge/bridge_token_{port}.txt
+  (legacy KJLProTools folder is still scanned for backward compatibility)
 - header X-KJL-Token required on every route
 - no system proxy for loopback calls
 """
@@ -37,34 +38,39 @@ class BridgeError(RuntimeError):
         self.status_code = status_code
 
 
-def _token_dir() -> Path:
+def _token_dirs() -> list[Path]:
     if platform.system() == "Windows":
-        base = os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
+        base = Path(os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local"))
     else:
-        base = str(Path.home() / ".local" / "share")
-    return Path(base) / "KJLProTools"
+        base = Path.home() / ".local" / "share"
+    # New plugin first, legacy plugin folder kept for backward compatibility.
+    return [base / "KJLBridge", base / "KJLProTools"]
 
 
 def _read_token(port: int) -> str | None:
-    try:
-        f = _token_dir() / f"bridge_token_{port}.txt"
-        if f.is_file():
-            return f.read_text(encoding="utf-8").strip() or None
-    except OSError:
-        pass
+    for d in _token_dirs():
+        try:
+            f = d / f"bridge_token_{port}.txt"
+            if f.is_file():
+                token = f.read_text(encoding="utf-8").strip()
+                if token:
+                    return token
+        except OSError:
+            continue
     return None
 
 
 def _token_ports() -> list[int]:
     ports = []
-    try:
-        for f in _token_dir().glob("bridge_token_*.txt"):
-            try:
-                ports.append(int(f.stem.rsplit("_", 1)[-1]))
-            except ValueError:
-                continue
-    except OSError:
-        pass
+    for d in _token_dirs():
+        try:
+            for f in d.glob("bridge_token_*.txt"):
+                try:
+                    ports.append(int(f.stem.rsplit("_", 1)[-1]))
+                except ValueError:
+                    continue
+        except OSError:
+            continue
     return sorted(set(p for p in ports if p > 0))
 
 
@@ -167,13 +173,16 @@ class AutoCADTransport:
                     f"Bridge AutoCAD sur le port {port} rejette le token local. "
                     "Dans AutoCAD, lancez KJLBRIDGE pour resynchroniser."
                 )
+            if err.code == 404:
+                msg = (f"Route bridge inconnue sur le port {port} ({url}) — "
+                       "fonction non implémentée dans cette version du plugin ou plugin obsolète.")
             raise BridgeError(str(msg), status_code=err.code) from err
         except urllib.error.URLError as err:
             reason = getattr(err, "reason", err)
             hint = (
-                "AutoCAD est ouvert mais le bridge ne répond pas — vérifiez KJLProToolsBridge."
+                "AutoCAD est ouvert mais le bridge ne répond pas — vérifiez KJLBridge."
                 if autocad_process_running()
-                else "AutoCAD/bridge injoignable — plugin non chargé (NETLOAD KJLProToolsBridge.dll) ?"
+                else "AutoCAD/bridge injoignable — plugin non chargé (NETLOAD KJLBridge.dll) ?"
             )
             raise BridgeError(f"{hint} ({reason})", status_code=503) from err
         except Exception as err:
@@ -190,7 +199,7 @@ class AutoCADTransport:
 
     # ---------- discovery ----------
     def fetch_state(self, base_url: str | None = None, timeout: float = 2.0) -> dict:
-        return self.get("cad/state", timeout=timeout, base_url=base_url)
+        return self.get("v1/state", timeout=timeout, base_url=base_url)
 
     def discover_instances(self, timeout: float = PROBE_TIMEOUT) -> list[dict]:
         ports = sorted({DEFAULT_PORT, self.active_port, *PORT_RANGE, *_token_ports()})

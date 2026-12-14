@@ -46,12 +46,14 @@ class AutoCADConnector(IConnector):
     def is_available(self) -> bool:
         return bool(self._status.get("connected"))
 
-    async def call(self, route: str, payload: dict[str, Any]) -> dict[str, Any]:
+    async def call(self, route: str, payload: dict[str, Any], timeout: float = 120.0) -> dict[str, Any]:
         # urllib is blocking → run in a worker thread.
-        return await asyncio.to_thread(self._transport.post, f"cad/{route}", payload)
+        # route is relative to /v1/, e.g. "cad/document/stats".
+        return await asyncio.to_thread(self._transport.post, f"v1/{route.lstrip('/')}", payload, timeout)
 
     async def call_get(self, route: str) -> dict[str, Any]:
-        return await asyncio.to_thread(self._transport.get, f"cad/{route}")
+        # route is relative to /v1/, e.g. "state" or "ping".
+        return await asyncio.to_thread(self._transport.get, f"v1/{route.lstrip('/')}")
 
     async def close(self) -> None:
         return None

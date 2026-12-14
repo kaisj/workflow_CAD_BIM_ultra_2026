@@ -3,7 +3,8 @@
 ## Prérequis
 
 - Node ≥ 20, Python ≥ 3.12, git.
-- AutoCAD 2025/2026 : nécessaire seulement à partir de la Phase 3.
+- .NET SDK ≥ 8 : nécessaire pour compiler le plugin AutoCAD (Phase 3+).
+- AutoCAD 2015/2023/2025/2027 : nécessaire pour tester le bridge en conditions réelles.
 
 ## Installation
 
@@ -26,6 +27,7 @@ apps/backend/.venv/Scripts/pip install -e "apps/backend[dev]"   # Windows
 | Régénérer contrats | `npm run build:shared` (après modif de `packages/shared/schemas/*`) |
 | Tests backend | `cd apps/backend && .venv/Scripts/python -m pytest` |
 | Typecheck | `npm run typecheck` |
+| Build plugin AutoCAD | `plugins/autocad/build.ps1` (4 TFM → `plugins/autocad/release/`) |
 
 ## Ajouter un nœud
 

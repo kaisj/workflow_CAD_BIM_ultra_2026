@@ -11,6 +11,10 @@ node_modules/
 dist/
 build/
 
+# .NET
+bin/
+obj/
+
 # Electron
 apps/desktop/release/
 

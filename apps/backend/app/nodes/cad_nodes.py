@@ -45,7 +45,7 @@ async def doc_state(ctx, params, inputs):
 
 
 async def doc_stats(ctx, params, inputs):
-    stats = await _cad(ctx).call("get_drawing_stats", {})
+    stats = await _cad(ctx).call("cad/document/stats", {})
     return {"outputs": {"stats": stats}, "_preview": str(stats)[:80]}
 
 
@@ -53,13 +53,13 @@ async def doc_activate(ctx, params, inputs):
     file = params.get("file") or inputs.get("file")
     if not file:
         raise ValueError("Parameter 'file' is required")
-    result = await _cad(ctx).call("activate_document", {"file": file})
+    result = await _cad(ctx).call("cad/document/activate", {"file": file})
     return {"outputs": {"result": result}}
 
 
 # ---------- layers ----------
 async def layers_list(ctx, params, inputs):
-    layers = await _cad(ctx).call("fetch_layers", {})
+    layers = await _cad(ctx).call("cad/layers/fetch", {})
     items = layers if isinstance(layers, list) else layers.get("layers", [])
     return {"outputs": {"layers": items, "count": len(items)}, "_preview": f"{len(items)} layers"}
 
@@ -70,14 +70,14 @@ async def layers_apply(ctx, params, inputs):
         layers = inputs.get("layers")
     if not isinstance(layers, list):
         raise ValueError("Parameter/input 'layers' must be a list")
-    result = await _cad(ctx).call("apply_layers", {"layers": layers}, timeout=180)
+    result = await _cad(ctx).call("cad/layers/apply", {"layers": layers}, timeout=180)
     return {"outputs": {"result": result}}
 
 
 # ---------- blocks ----------
 async def blocks_scan(ctx, params, inputs):
     payload = {"includeXrefs": bool(params.get("include_xrefs", False))}
-    result = await _cad(ctx).call("scan_blocks", payload, timeout=300)
+    result = await _cad(ctx).call("cad/blocks/scan", payload, timeout=300)
     blocks = result.get("blocks", result) if isinstance(result, dict) else result
     count = len(blocks) if isinstance(blocks, list) else result.get("count", "?")
     return {"outputs": {"blocks": blocks, "count": count}, "_preview": f"{count} blocks"}
@@ -93,7 +93,7 @@ async def blocks_details(ctx, params, inputs):
     }
     if params.get("expected_document"):
         payload["expectedDocument"] = params["expected_document"]
-    result = await _cad(ctx).call("get_block_details", payload, timeout=120)
+    result = await _cad(ctx).call("cad/blocks/details", payload, timeout=120)
     return {"outputs": {"details": result}}
 
 
@@ -101,7 +101,7 @@ async def blocks_definitions(ctx, params, inputs):
     """Async job on the plugin side: start scan, poll status, fetch result."""
     cad = _cad(ctx)
     include_xrefs = bool(params.get("include_xrefs", False))
-    started = await cad.call("scan_block_definitions", {"includeXrefs": include_xrefs}, timeout=30)
+    started = await cad.call("cad/blocks/definitions/start", {"includeXrefs": include_xrefs}, timeout=30)
     if isinstance(started, list):
         return {"outputs": {"blocks": started, "count": len(started)}}
     if not started.get("running"):
@@ -111,11 +111,11 @@ async def blocks_definitions(ctx, params, inputs):
     while time.monotonic() < deadline:
         if ctx.cancelled():
             raise asyncio.CancelledError()
-        status = await cad.call("scan_definitions_status", {})
+        status = await cad.call("cad/blocks/definitions/status", {})
         if status.get("last_error"):
             raise RuntimeError(status["last_error"])
         if not status.get("running"):
-            result = await cad.call("scan_definitions_result", {}, timeout=60)
+            result = await cad.call("cad/blocks/definitions/result", {}, timeout=60)
             blocks = result.get("blocks", []) if isinstance(result, dict) else []
             return {"outputs": {"blocks": blocks, "count": len(blocks)}, "_preview": f"{len(blocks)} definitions"}
         await asyncio.sleep(1.0)
@@ -136,7 +136,7 @@ async def selection_criteria(ctx, params, inputs):
         payload["zone"] = params["zone"]
     if params.get("expected_document"):
         payload["expectedDocument"] = params["expected_document"]
-    result = await _cad(ctx).call("select_by_criteria", payload, timeout=120)
+    result = await _cad(ctx).call("cad/selection/select_by_criteria", payload, timeout=120)
     items = result.get("items", [])
     return {
         "outputs": {
@@ -150,7 +150,7 @@ async def selection_criteria(ctx, params, inputs):
 
 
 async def selection_interactive(ctx, params, inputs):
-    result = await _cad(ctx).call("select_batch_objects", {}, timeout=190)
+    result = await _cad(ctx).call("cad/selection/select_batch", {}, timeout=190)
     items = result.get("items", result.get("handles", []))
     return {"outputs": {"selection": items, "count": len(items) if isinstance(items, list) else items}}
 
@@ -163,7 +163,7 @@ async def entities_query(ctx, params, inputs):
         "blockName": params.get("block_name") or inputs.get("block_name"),
         "maxResults": int(params.get("max_results", 5000)),
     }.items() if v is not None}
-    result = await _cad(ctx).call("query_batch_objects", payload, timeout=60)
+    result = await _cad(ctx).call("cad/entities/query_batch", payload, timeout=60)
     items = result.get("items", result) if isinstance(result, dict) else result
     return {
         "outputs": {"entities": items, "count": len(items) if isinstance(items, list) else "?"},
@@ -183,7 +183,7 @@ async def entities_process(ctx, params, inputs):
         value = params.get(src_key)
         if value is not None:
             payload[dst_key] = value
-    result = await _cad(ctx).call("batch_process_objects", payload, timeout=120)
+    result = await _cad(ctx).call("cad/entities/batch_process", payload, timeout=120)
     return {"outputs": {"result": result}}
 
 

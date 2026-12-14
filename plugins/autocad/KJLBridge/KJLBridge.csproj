@@ -1,0 +1,85 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks>net45;net48;net8.0-windows;net10.0-windows</TargetFrameworks>
+    <UseWPF>true</UseWPF>
+    <PlatformTarget>x64</PlatformTarget>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>KJLBridge</AssemblyName>
+    <RootNamespace>KJLBridge</RootNamespace>
+    <AppendTargetFrameworkToOutputPath>true</AppendTargetFrameworkToOutputPath>
+    <OutputPath>bin\$(Configuration)\</OutputPath>
+    <Version>1.0.0</Version>
+    <Product>KJL AutoCAD Automation Bridge</Product>
+    <Description>Local HTTP bridge between KJL AutoCAD Automation Studio and AutoCAD (.NET plugin).</Description>
+  </PropertyGroup>
+
+  <!-- Newtonsoft.Json.dll must sit next to KJLBridge.dll on every TFM:
+       NETLOAD does not resolve NuGet deps on .NET Framework and .NET Core
+       plugin load contexts do not probe NuGet caches. -->
+  <PropertyGroup>
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+  </PropertyGroup>
+
+  <!-- AutoCAD 2015 -> net45 + ACAD2015 constant (no ExecuteInCommandContextAsync) -->
+  <PropertyGroup Condition="'$(TargetFramework)' == 'net45'">
+    <DefineConstants>$(DefineConstants);ACAD2015</DefineConstants>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(AcadOutputSubdir)' != ''">
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <OutputPath>bin\$(Configuration)\$(AcadOutputSubdir)\</OutputPath>
+    <IntermediateOutputPath>obj\$(Configuration)\$(AcadOutputSubdir)\</IntermediateOutputPath>
+  </PropertyGroup>
+
+  <!-- AutoCAD install detection: one install per target framework -->
+  <PropertyGroup Condition="'$(AutoCADDir)' == '' and '$(TargetFramework)' == 'net45'">
+    <AutoCADDir Condition="Exists('C:\Program Files\Autodesk\AutoCAD 2015\accoremgd.dll')">C:\Program Files\Autodesk\AutoCAD 2015</AutoCADDir>
+    <AutoCADDir Condition="'$(AutoCADDir)' == '' and Exists('C:\Program Files\Autodesk\AutoCAD 2015\accoremgd.dll')">C:\Program Files\Autodesk\AutoCAD 2015</AutoCADDir>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(AutoCADDir)' == '' and '$(TargetFramework)' == 'net48'">
+    <AutoCADDir Condition="Exists('C:\Program Files\Autodesk\AutoCAD 2023\accoremgd.dll')">C:\Program Files\Autodesk\AutoCAD 2023</AutoCADDir>
+    <AutoCADDir Condition="'$(AutoCADDir)' == '' and Exists('C:\Program Files\Autodesk\AutoCAD 2022\accoremgd.dll')">C:\Program Files\Autodesk\AutoCAD 2022</AutoCADDir>
+    <AutoCADDir Condition="'$(AutoCADDir)' == '' and Exists('C:\Program Files\Autodesk\AutoCAD 2021\accoremgd.dll')">C:\Program Files\Autodesk\AutoCAD 2021</AutoCADDir>
+    <AutoCADDir Condition="'$(AutoCADDir)' == '' and Exists('C:\Program Files\Autodesk\AutoCAD 2020\accoremgd.dll')">C:\Program Files\Autodesk\AutoCAD 2020</AutoCADDir>
+    <AutoCADDir Condition="'$(AutoCADDir)' == '' and Exists('C:\Program Files\Autodesk\AutoCAD 2019\accoremgd.dll')">C:\Program Files\Autodesk\AutoCAD 2019</AutoCADDir>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(AutoCADDir)' == '' and '$(TargetFramework)' == 'net8.0-windows'">
+    <AutoCADDir Condition="Exists('C:\Program Files\Autodesk\AutoCAD 2025\accoremgd.dll')">C:\Program Files\Autodesk\AutoCAD 2025</AutoCADDir>
+    <AutoCADDir Condition="'$(AutoCADDir)' == '' and Exists('C:\Program Files\Autodesk\AutoCAD 2024\accoremgd.dll')">C:\Program Files\Autodesk\AutoCAD 2024</AutoCADDir>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(AutoCADDir)' == '' and '$(TargetFramework)' == 'net10.0-windows'">
+    <AutoCADDir Condition="Exists('C:\Program Files\Autodesk\AutoCAD 2027\accoremgd.dll')">C:\Program Files\Autodesk\AutoCAD 2027</AutoCADDir>
+    <AutoCADDir Condition="'$(AutoCADDir)' == '' and Exists('C:\Program Files\Autodesk\AutoCAD 2026\accoremgd.dll')">C:\Program Files\Autodesk\AutoCAD 2026</AutoCADDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Single JSON stack on every TFM: Newtonsoft.Json works on net45 through net10. -->
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' == 'net45' or '$(TargetFramework)' == 'net48'">
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    <PackageReference Include="System.ValueTuple" Version="4.5.0" />
+    <Reference Include="System.Net.Http" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="accoremgd">
+      <HintPath>$(AutoCADDir)\accoremgd.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="acdbmgd">
+      <HintPath>$(AutoCADDir)\acdbmgd.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="acmgd">
+      <HintPath>$(AutoCADDir)\acmgd.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+</Project>
